@@ -1,0 +1,49 @@
+cff-version: 1.2.0
+message: "Please cite the ICLR 2026 paper when using this code or the reported results."
+title: "The Achilles' Heel of LLMs: Critical neuron identification and evaluation code"
+type: software
+authors:
+  - family-names: Qin
+    given-names: Zixuan
+  - family-names: Yu
+    given-names: Qingchen
+  - family-names: Lyu
+    given-names: Kunlin
+  - family-names: Fan
+    given-names: Zhaoxin
+  - family-names: Sun
+    given-names: Yifan
+repository-code: "https://github.com/Zane-Zixuan-Qin/The-Achilles-Heel-of-LLMs"
+url: "https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/"
+license: MIT
+keywords:
+  - large language models
+  - mechanistic interpretability
+  - critical neurons
+  - neuron ablation
+  - language model robustness
+preferred-citation:
+  type: conference-paper
+  title: "The Achilles' Heel of LLMs: How Altering a Handful of Neurons Can Cripple Language Abilities"
+  authors:
+    - family-names: Qin
+      given-names: Zixuan
+    - family-names: Yu
+      given-names: Qingchen
+    - family-names: Lyu
+      given-names: Kunlin
+    - family-names: Fan
+      given-names: Zhaoxin
+    - family-names: Sun
+      given-names: Yifan
+  collection-title: "The Fourteenth International Conference on Learning Representations"
+  conference:
+    name: "The Fourteenth International Conference on Learning Representations"
+  year: 2026
+  start: 155536
+  end: 155564
+  url: "https://proceedings.iclr.cc/paper_files/paper/2026/hash/fba326de14793ec69b34f5dd8bff205a-Abstract-Conference.html"
+  identifiers:
+    - type: doi
+      value: "10.48550/arXiv.2510.10238"
+      description: "DOI of the arXiv preprint"

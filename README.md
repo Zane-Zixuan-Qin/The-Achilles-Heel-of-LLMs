@@ -2,7 +2,7 @@
 
 **ICLR 2026** · Zixuan Qin, Qingchen Yu, Kunlin Lyu, Zhaoxin Fan, Yifan Sun
 
-[Conference paper](https://proceedings.iclr.cc/paper_files/paper/2026/hash/fba326de14793ec69b34f5dd8bff205a-Abstract-Conference.html) · [arXiv:2510.10238](https://arxiv.org/abs/2510.10238) · [PDF](https://arxiv.org/pdf/2510.10238) · [OpenReview](https://openreview.net/forum?id=pJoSE7Cvj0) · [Related work](#related-work) · [Run the code](#quick-start) · [BibTeX](#citation)
+[Project page and interactive results](https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/) · [Conference paper](https://proceedings.iclr.cc/paper_files/paper/2026/hash/fba326de14793ec69b34f5dd8bff205a-Abstract-Conference.html) · [arXiv:2510.10238](https://arxiv.org/abs/2510.10238) · [PDF](https://arxiv.org/pdf/2510.10238) · [OpenReview](https://openreview.net/forum?id=pJoSE7Cvj0) · [Related work](#related-work) · [Run the code](#quick-start) · [BibTeX](#citation)
 
 **Can ablating just a few neurons cause a large language model to lose its language abilities?** In Qwen2.5-72B-Instruct, masking three carefully selected neurons raised WikiText-103 perplexity from 10.23 to 22,400. On the same model, scores on all seven downstream benchmarks fell to zero.
 
@@ -170,7 +170,7 @@ done
 
 ## Citation
 
-Please cite the ICLR 2026 paper. The [arXiv preprint](https://doi.org/10.48550/arXiv.2510.10238) first appeared in October 2025.
+Please cite the ICLR 2026 paper. [Download BibTeX](https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/citation.bib) or see [CITATION.cff](CITATION.cff). The [arXiv preprint](https://doi.org/10.48550/arXiv.2510.10238) first appeared in October 2025.
 
 ```bibtex
 @inproceedings{qin2026the,
