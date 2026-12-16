@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Neuron Localization: Methods, Ablation and Validation</title>
+<meta name="description" content="Compare knowledge neuron attribution, language selectivity and perturbation-based localization. Use targeted ablation and matched controls to test what a neuron does.">
+<link rel="canonical" href="https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/llm-neuron-localization/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="The Achilles' Heel of LLMs">
+<meta property="og:title" content="LLM Neuron Localization: Methods, Ablation and Validation">
+<meta property="og:description" content="How to choose a neuron ranking method, test a candidate set and distinguish a specific loss of skill from broad language impairment.">
+<meta property="og:url" content="https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/llm-neuron-localization/">
+<meta property="og:image" content="https://raw.githubusercontent.com/Zane-Zixuan-Qin/The-Achilles-Heel-of-LLMs/main/assets/motivation.png">
+<meta property="og:image:alt" content="A worked example of progressive neuron masking in DeepSeek-R1-Distill-Llama-70B from Qin et al.">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "LLM Neuron Localization: Methods, Ablation and Validation",
+  "description": "How to choose a neuron ranking method, test a candidate set and distinguish a specific loss of skill from broad language impairment.",
+  "inLanguage": "en",
+  "url": "https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/llm-neuron-localization/",
+  "isPartOf": {"@type":"WebSite","name":"The Achilles' Heel of LLMs","url":"https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/"},
+  "citation": [
+    {"@type":"ScholarlyArticle","name":"Knowledge Neurons in Pretrained Transformers","url":"https://aclanthology.org/2022.acl-long.581/"},
+    {"@type":"ScholarlyArticle","name":"Language-Specific Neurons: The Key to Multilingual Capabilities in Large Language Models","url":"https://aclanthology.org/2024.acl-long.309/"},
+    {"@type":"ScholarlyArticle","name":"The Super Weight in Large Language Models","url":"https://arxiv.org/abs/2411.07191"},
+    {"@type":"ScholarlyArticle","name":"Massive Activations in Large Language Models","url":"https://arxiv.org/abs/2402.17762"},
+    {"@type":"ScholarlyArticle","name":"The Achilles' Heel of LLMs: How Altering a Handful of Neurons Can Cripple Language Abilities","url":"https://proceedings.iclr.cc/paper_files/paper/2026/hash/fba326de14793ec69b34f5dd8bff205a-Abstract-Conference.html"}
+  ]
+}
+</script>
+<style>
+* { box-sizing:border-box }
+:root {
+  --ink:#142d45; --accent:#a44221; --muted:#526577; --rule:#cdd8d7;
+  --serif:Georgia,"Times New Roman",serif;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+body { margin:0; background:#fafaf6; color:var(--ink); font:17px/1.62 "Segoe UI",Arial,sans-serif }
+main { width:min(1080px,90%); margin:auto }
+a { color:var(--accent); text-underline-offset:3px; text-decoration-thickness:1px }
+a:hover { text-decoration-thickness:2px }
+:focus-visible { outline:3px solid #db8157; outline-offset:3px }
+.row,nav,.brand { display:flex; align-items:center; flex-wrap:wrap; gap:12px }
+.row { justify-content:space-between }
+.top { padding:20px 0; font-size:14px; border-bottom:1px solid var(--rule) }
+.top a,nav a { color:inherit; text-decoration:none; font-weight:600 }
+.top a:hover,nav a:hover { color:var(--accent); text-decoration:underline }
+.brand svg { width:31px }
+.brand,.label { font:600 12px/1.5 var(--mono); text-transform:uppercase; letter-spacing:.09em }
+.hero { display:grid; grid-template-columns:1fr 24%; gap:4%; align-items:center; padding:48px 0 34px }
+h1,h2,h3 { margin:0; font:400 40px/1.12 var(--serif); letter-spacing:-.03em; text-wrap:balance }
+h1 { font-size:clamp(42px,5.5vw,71px); letter-spacing:-.048em }
+h1 em,.label { color:var(--accent) }
+p { margin:0 0 15px }
+.hero p { margin:18px 0 0; font:21px/1.5 var(--serif); max-width:65ch; text-wrap:pretty }
+.hero svg { width:100% }
+nav { font-size:14px; gap:12px 30px; padding:15px 0; border-top:1px solid var(--rule) }
+nav span { color:var(--accent); font:13px var(--mono); margin-right:6px }
+section { border-top:1px solid var(--ink); padding:33px 0 42px; scroll-margin-top:8px }
+h2 { margin:7px 0 16px; font-size:clamp(31px,3.6vw,41px) }
+h3 { margin:22px 0 10px; font-size:26px }
+section>p { max-width:80ch }
+table { width:100%; border-collapse:collapse; margin:24px 0 17px; text-align:left; font-size:15px; line-height:1.5 }
+thead { border-block:1px solid var(--rule); background:#edf1ee }
+thead th { font-size:14px; padding:10px 14px }
+td,tbody th { border-bottom:1px solid var(--rule); padding:16px 14px; vertical-align:top }
+tbody th { font-weight:600 }
+tbody tr:hover { background:#f3f4ee }
+td a { white-space:nowrap }
+.methods th:first-child { width:24% }
+.methods th:nth-child(2) { width:38% }
+.note { color:var(--muted); font-size:15px; margin:0 }
+.study { display:grid; grid-template-columns:1fr 1fr; column-gap:44px }
+.study p { font-size:16px }
+.results { border-left:3px solid var(--accent); padding:20px 23px; margin:17px 0 20px; background:#f6eee6 }
+.results table { margin:9px 0; font-size:16px; font-variant-numeric:tabular-nums }
+.results thead { background:none; border-top:0 }
+.results th,.results td { padding:9px 12px 9px 0; border-color:#e1ccbb }
+.results th:not(:first-child),.results td { text-align:right; white-space:nowrap }
+.results p { margin:0; font-size:15px }
+.results a { font-weight:600 }
+.links { display:flex; flex-wrap:wrap; gap:9px 21px; font-size:15px; margin-top:22px }
+.checklist { display:grid; grid-template-columns:32% 1fr; gap:5% }
+.checklist h2 { font-size:34px }
+form { margin:0 }
+label { display:flex; align-items:baseline; gap:15px; font-size:16px; padding:13px 0; cursor:pointer; border-bottom:1px solid var(--rule) }
+label:first-of-type { padding-top:0 }
+input { align-self:flex-start; flex:none; width:18px; height:18px; margin:4px 0 0; accent-color:var(--accent) }
+label:hover strong { color:var(--accent) }
+button { color:var(--ink); background:none; border:0; font:600 14px "Segoe UI",Arial,sans-serif; cursor:pointer; text-decoration:underline; text-underline-offset:3px; padding:4px 0 }
+form .row { padding-top:12px }
+output { font:14px var(--mono); color:var(--muted) }
+footer { border-top:1px solid var(--rule); padding:22px 0 40px; font-size:14px; color:var(--muted) }
+footer .links { margin:0 0 14px }
+footer p { margin:0 }
+@media (max-width:850px) {
+  .hero { grid-template-columns:1fr 20%; padding:30px 0 }
+  .hero p { font-size:19px }
+  .checklist { grid-template-columns:1fr; gap:23px }
+  .results { padding:16px }
+  .results table { font-size:14px }
+}
+@media (max-width:720px) {
+  body { font-size:16px }
+  .top { padding:14px 0; font-size:13px }
+  .brand { font-size:11px; gap:7px; letter-spacing:.055em }
+  .brand svg { width:25px }
+  .hero,.study { display:block }
+  h1 { font-size:clamp(42px,9.5vw,58px) }
+  .hero svg { display:none }
+  nav { gap:7px 16px; font-size:13px }
+  nav span { display:none }
+  section { padding:25px 0 31px }
+  .methods,.methods tbody,.methods tr,.methods th,.methods td { display:block; width:auto!important }
+  .methods thead { position:absolute; height:1px; width:1px; overflow:hidden; clip-path:inset(50%) }
+  .methods { margin:18px 0 14px }
+  .methods tbody th,.methods td { border:0; padding:0 }
+  .methods tr { border-bottom:1px solid var(--rule); padding:14px 0 }
+  .methods tr:first-child { border-top:1px solid var(--rule) }
+  .methods tbody th { font-size:17px; margin-bottom:6px }
+  .methods td:last-child { margin-top:7px; color:var(--muted) }
+  .methods td:last-child::before { content:"Control · "; color:var(--accent); font-weight:600 }
+  .results table { font-size:14px }
+  .results th,.results td { padding-right:5px }
+  .results th:last-child,.results td:last-child { display:none }
+  .results tbody th { overflow-wrap:anywhere }
+  .results th:not(:first-child) { white-space:normal }
+  .results { padding:12px }
+}
+@media print {
+  nav,footer .links,button,output { display:none }
+  body { background:white; font-size:12pt }
+  section,tr,label,.results { break-inside:avoid }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="row top">
+    <a class="brand" href="../">
+      <svg viewBox="0 0 32 30" aria-hidden="true"><path d="M4 6 16 15 4 24M16 15 28 6M16 15 28 24" fill="none" stroke="currentColor" stroke-width="1.5"/><g fill="currentColor"><circle cx="4" cy="6" r="3"/><circle cx="4" cy="24" r="3"/><circle cx="28" cy="6" r="3"/><circle cx="28" cy="24" r="3"/></g><circle cx="16" cy="15" r="5" fill="#bd542d"/></svg>
+      The Achilles' Heel of LLMs
+    </a>
+    <a href="https://zane-zixuan-qin.github.io/Awesome-LLM-Neurons/?topic=Localization%20%26%20steering">Browse papers ↗</a>
+  </header>
+  <div class="hero">
+    <div>
+      <h1>LLM Neuron <em>Localization</em></h1>
+      <p>LLM neuron localization is the process of identifying which units in a large language model contribute to a particular behavior. Researchers rank candidate neurons using signals such as activation patterns or gradients, then intervene on those neurons to test how the behavior changes.</p>
+    </div>
+    <svg viewBox="0 0 260 152" aria-hidden="true">
+      <defs>
+        <g id="units" fill="#afc2c7">
+          <circle cy="12" r="3"/><circle cy="33" r="3"/><circle cy="54" r="3"/><circle cy="75" r="3"/><circle cy="96" r="3"/><circle cy="117" r="3"/><circle cy="138" r="3"/>
+        </g>
+      </defs>
+      <use href="#units" x="10"/><use href="#units" x="34"/><use href="#units" x="58"/><use href="#units" x="82"/><use href="#units" x="106"/><use href="#units" x="130"/><use href="#units" x="154"/><use href="#units" x="178"/><use href="#units" x="202"/><use href="#units" x="226"/><use href="#units" x="250"/>
+      <g fill="#fafaf6" stroke="#a44221"><circle cx="58" cy="75" r="13"/><circle cx="154" cy="33" r="13"/><circle cx="202" cy="117" r="13"/></g>
+      <g fill="#a44221"><circle cx="58" cy="75" r="6"/><circle cx="154" cy="33" r="6"/><circle cx="202" cy="117" r="6"/></g>
+    </svg>
+  </div>
+  <nav aria-label="Guide sections">
+    <a href="#methods"><span>01</span>Compare methods</a>
+    <a href="#critical-neurons"><span>02</span>Case study</a>
+    <a href="#validation"><span>03</span>Validation checklist</a>
+  </nav>
+  <section id="methods">
+    <div class="label">01 &nbsp; Method selection</div>
+    <h2>What do you want to localize?</h2>
+    <p>Suppose a model stops answering questions about Paris after you silence a group of neurons. It may have lost access to a fact, become less fluent in the language of the prompt or lost the ability to complete ordinary sentences. Each explanation calls for a different comparison.</p>
+    <table class="methods" aria-label="Neuron localization methods and suggested validation controls">
+      <thead><tr><th scope="col">Research question</th><th scope="col">How to rank candidates</th><th scope="col">Suggested control</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Which neurons help retrieve a fact?</th><td>Use integrated gradients to attribute a target answer to feed-forward activations across paraphrases. <a href="https://aclanthology.org/2022.acl-long.581/">Dai et al., 2022 ↗</a></td><td>Compare the same fact in new wording against other facts expressed with the same template.</td></tr>
+        <tr><th scope="row">Which units favor one language?</th><td>Rank units by language activation probability entropy. Low entropy indicates concentrated activity across the sampled languages. <a href="https://aclanthology.org/2024.acl-long.309/">Tang et al., 2024 ↗</a></td><td>Use parallel prompts across languages. Measure the loss in each language relative to its own baseline.</td></tr>
+        <tr><th scope="row">Where do extreme activations occur?</th><td>Inspect activation magnitudes across layers, token positions and inputs to find recurring outlier dimensions. <a href="https://arxiv.org/abs/2402.17762">Sun et al., 2024 ↗</a></td><td>Compare interventions on outliers and ordinary dimensions at the same site. Record which positions carry the effect.</td></tr>
+        <tr><th scope="row">Which neurons jointly sustain language ability?</th><td>Rank by sensitivity to noisy inputs. Mask increasingly large sets of top-ranked neurons and track perplexity. <a href="#critical-neurons">Qin et al., 2026 ↓</a></td><td>Compare random and magnitude-based rankings at the same mask size. Test unrelated tasks and fresh text.</td></tr>
+      </tbody>
+    </table>
+    <p class="note">The controls above are suggestions for experimental design. The cited studies use different models, interventions and evaluation criteria.</p>
+    <h3>Specify the unit before comparing studies</h3>
+    <p>A hidden channel before the MLP down-projection and an output coordinate after it represent different interventions. Zeroing one entry in the weight matrix changes a single connection. This distinction matters when comparing neuron ablations with <a href="https://arxiv.org/abs/2411.07191">super weight experiments</a>.</p>
+  </section>
+  <section id="critical-neurons">
+    <div class="label">02 &nbsp; Case study &nbsp; / &nbsp; ICLR 2026</div>
+    <h2>Can three neurons disrupt language generation?</h2>
+    <p>In <a href="https://proceedings.iclr.cc/paper_files/paper/2026/hash/fba326de14793ec69b34f5dd8bff205a-Abstract-Conference.html"><cite>The Achilles' Heel of LLMs: How Altering a Handful of Neurons Can Cripple Language Abilities</cite></a>, Qin et al. identified sets of 3 to 45 critical neurons across 21 language models. They found many of these neurons in the MLP down-projections of early and late transformer layers.</p>
+    <div class="study">
+      <div>
+        <h3>Rank by perturbation sensitivity</h3>
+        <p>The authors added Gaussian noise to input embeddings and compared each activation with its clean value. They ranked candidates by the mean absolute change across 100 perturbations. A neuron can score highly even if its original activation is modest. <a href="https://arxiv.org/html/2510.10238v2#S3">Method, Eq. 3</a></p>
+      </div>
+      <div>
+        <h3>Test with progressive ablation</h3>
+        <p>They masked the first candidate, then the first two, and so on until perplexity on the search passage rose at least tenfold. This finds the shortest prefix of that ranking to reach the threshold. Other subsets could reach it with fewer neurons. <a href="https://arxiv.org/html/2510.10238v2#S3.p13">Method, Eq. 4</a></p>
+      </div>
+    </div>
+    <div class="results">
+      <div class="label">WikiText-103 perplexity &nbsp; / &nbsp; Three neurons masked per model</div>
+      <table aria-label="WikiText-103 perplexity before and after masking three selected neurons">
+        <thead><tr><th scope="col">Model</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Increase</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Qwen2.5-72B-Instruct</th><td>10.23</td><td>22,400</td><td>≈ 2,190×</td></tr>
+          <tr><th scope="row">Gemma-7B</th><td>9.98</td><td>6.25 × 10<sup>21</sup></td><td>≈ 6.26 × 10<sup>20</sup>×</td></tr>
+        </tbody>
+      </table>
+      <p>Ratios use the rounded values in <a href="https://arxiv.org/html/2510.10238v2#S4.T1">Table 1</a>. Higher perplexity means worse next-token prediction.</p>
+    </div>
+    <p>Masking three selected neurons raised WikiText-103 perplexity from 10.23 to 22,400 in Qwen2.5-72B-Instruct. In Gemma-7B, the same number of masked neurons raised perplexity from 9.98 to 6.25 × 10<sup>21</sup>, an increase of about 20 orders of magnitude. The <a href="https://arxiv.org/html/2510.10238v2#S4.F2">masking curves</a> show why testing one neuron at a time can miss the sharp transition that occurs when a group is silenced together.</p>
+    <p>On three large models, the authors also reported zero scores on seven downstream benchmarks after masking each model’s critical set. <a href="https://arxiv.org/html/2510.10238v2#S4.T2">Table 2</a> gives the task breakdown. A drop in factual accuracy under such broad impairment would offer little evidence for a mechanism specific to factual recall.</p>
+    <div class="links">
+      <a href="https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/">Explore all 21 models ↗</a>
+      <a href="https://arxiv.org/html/2510.10238v2#S4.F3">Compare ranking methods ↗</a>
+      <a href="https://github.com/Zane-Zixuan-Qin/The-Achilles-Heel-of-LLMs">Study code ↗</a>
+      <a href="../citation.bib" download>Qin et al. · BibTeX ↓</a>
+      <a href="../citation.ris" download>RIS ↓</a>
+    </div>
+  </section>
+  <section id="validation" class="checklist">
+    <div>
+      <div class="label">03 &nbsp; Validation checklist</div>
+      <h2>Does the effect support the claim?</h2>
+      <p class="note">Use these checks when planning a neuron ablation experiment. A selective effect should persist on held-out examples while unrelated abilities remain relatively stable.</p>
+    </div>
+    <form aria-label="Experiment validation checklist">
+      <label><input type="checkbox"><span><strong>Define the target.</strong> Write down the predicted behavior, metric and threshold before selecting neurons.</span></label>
+      <label><input type="checkbox"><span><strong>Describe the intervention.</strong> Record the checkpoint, layer, tensor, unique channels, token positions and replacement value.</span></label>
+      <label><input type="checkbox"><span><strong>Separate discovery and evaluation.</strong> Reserve unseen prompts, paraphrases and a general text corpus for the final test.</span></label>
+      <label><input type="checkbox"><span><strong>Match the controls.</strong> Repeat random masks at the same layers and sizes. Compare outcomes across seeds and candidate rankings.</span></label>
+      <label><input type="checkbox"><span><strong>Measure joint effects.</strong> Test single units and groups. Plot performance across mask sizes and check how results change with ordering.</span></label>
+      <label><input type="checkbox"><span><strong>Check specificity.</strong> Record the target score, unrelated task scores, perplexity and samples of generated text before and after masking.</span></label>
+      <div class="row"><output aria-live="polite"></output><button type="reset">Reset checklist</button></div>
+    </form>
+  </section>
+  <footer>
+    <p><strong>References</strong> · <a href="references.bib" download>Download the five studies discussed here (BibTeX)</a></p>
+    <strong>Explore the paper index</strong>
+    <div class="links">
+      <a href="https://zane-zixuan-qin.github.io/Awesome-LLM-Neurons/?topic=Localization%20%26%20steering">Localization &amp; steering</a>
+      <a href="https://zane-zixuan-qin.github.io/Awesome-LLM-Neurons/?topic=Critical%20neurons">Critical neurons</a>
+      <a href="https://zane-zixuan-qin.github.io/Awesome-LLM-Neurons/?topic=Knowledge%20%26%20editing">Knowledge &amp; editing</a>
+      <a href="https://zane-zixuan-qin.github.io/Awesome-LLM-Neurons/?topic=Multilinguality">Multilinguality</a>
+      <a href="https://zane-zixuan-qin.github.io/Awesome-LLM-Neurons/?topic=Ablation%20%26%20robustness">Ablation &amp; robustness</a>
+    </div>
+    <p><strong>Disclosure.</strong> Zixuan Qin maintains this guide and co-authored the ICLR 2026 paper discussed in the case study.</p>
+  </footer>
+</main>
+<script>
+const checks = document.querySelector('form');
+function showProgress() {
+  const count = checks.querySelectorAll('input:checked').length;
+  checks.querySelector('output').textContent = count + ' of ' + checks.querySelectorAll('input').length + ' checked';
+}
+checks.addEventListener('change', showProgress);
+checks.addEventListener('reset', () => requestAnimationFrame(showProgress));
+window.addEventListener('pageshow', showProgress);
+</script>
+</body>
+</html>

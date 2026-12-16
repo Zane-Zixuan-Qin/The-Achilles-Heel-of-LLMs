@@ -1,0 +1,15 @@
+TY  - CPAPER
+TI  - The Achilles' Heel of LLMs: How Altering a Handful of Neurons Can Cripple Language Abilities
+AU  - Qin, Zixuan
+AU  - Yu, Qingchen
+AU  - Lyu, Kunlin
+AU  - Fan, Zhaoxin
+AU  - Sun, Yifan
+T2  - International Conference on Learning Representations
+PY  - 2026
+SP  - 155536
+EP  - 155564
+UR  - https://proceedings.iclr.cc/paper_files/paper/2026/hash/fba326de14793ec69b34f5dd8bff205a-Abstract-Conference.html
+L1  - https://proceedings.iclr.cc/paper_files/paper/2026/file/fba326de14793ec69b34f5dd8bff205a-Paper-Conference.pdf
+AB  - Large Language Models (LLMs) have become foundational tools in natural language processing, powering a wide range of applications and research. Many studies have shown that LLMs share significant similarities with the human brain. Neuroscience research has found that a small subset of biological neurons in the human brain are crucial for core cognitive functions, which raises a fundamental question: do LLMs also contain a small subset of critical neurons? In this paper, we investigate this question by proposing a Perturbation-based Causal Identification of Critical Neurons method to systematically locate such critical neurons in LLMs. Our findings reveal three key insights: (1) LLMs contain ultra-sparse critical neuron sets. Disrupting these critical neurons can cause a 72B-parameter model with over 1.1 billion neurons to completely collapse, with perplexity increasing by up to 20 orders of magnitude; (2) These critical neurons are not uniformly distributed, but tend to concentrate in the outer layers, particularly within the MLP down_proj components; (3) Performance degradation exhibits sharp phase transitions, rather than a gradual decline, when these critical neurons are disrupted. Through comprehensive experiments across diverse model architectures and scales, we provide deeper analysis of these phenomena and their implications for LLM robustness and interpretability. These findings can offer guidance for developing more robust model architectures and improving deployment security in safety-critical applications. Our code is available at https://github.com/Zane-Zixuan-Qin/The-Achilles-Heel-of-LLMs.
+ER  -

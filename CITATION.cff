@@ -36,14 +36,10 @@ preferred-citation:
       given-names: Zhaoxin
     - family-names: Sun
       given-names: Yifan
-  collection-title: "The Fourteenth International Conference on Learning Representations"
+  collection-title: "International Conference on Learning Representations"
   conference:
-    name: "The Fourteenth International Conference on Learning Representations"
+    name: "International Conference on Learning Representations"
   year: 2026
   start: 155536
   end: 155564
   url: "https://proceedings.iclr.cc/paper_files/paper/2026/hash/fba326de14793ec69b34f5dd8bff205a-Abstract-Conference.html"
-  identifiers:
-    - type: doi
-      value: "10.48550/arXiv.2510.10238"
-      description: "DOI of the arXiv preprint"

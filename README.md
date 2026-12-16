@@ -8,7 +8,7 @@
 
 **Which neurons jointly sustain general language ability across tasks?** To study this question in mechanistic interpretability and LLM robustness, we perturb input embeddings to rank candidate neurons, then test how masking them together affects language modeling and generation. This repository contains the official implementation of **Perturbation-based Causal Identification of Critical Neurons**.
 
-## Critical neurons in large language models
+## LLM neuron localization by perturbation and ablation
 
 Across 21 models from 0.5B to 72B parameters, we found sets of **3 to 45 critical neurons**. The number depends on the model and the ranking procedure. The table shows three examples from [Table 1](https://arxiv.org/html/2510.10238v2#S4.T1).
 
@@ -36,6 +36,8 @@ They cluster in early and late transformer layers, especially in the MLP down-pr
 | Do the largest activations identify the most important neurons? | Work on [massive activations](https://arxiv.org/abs/2402.17762) studies activation outliers. In our [comparison experiments](https://arxiv.org/html/2510.10238v2#S4.F3), ranking by sensitivity to perturbations exposed sharper failures than ranking by activation or gradient magnitude. |
 | How do critical neurons relate to super-neurons and super weights? | [Super-neurons](https://arxiv.org/html/2505.11611v3#S3.SS6) are studied through polysemanticity. [Super weights](https://arxiv.org/abs/2411.07191) are individual learned parameters. Our causal intervention zeros groups of output channels across token positions during inference. |
 | Does sparse neuron ablation affect multimodal models? | Our experiments cover text LLMs. [Subsequent work on vision-language models](https://arxiv.org/html/2512.00918v2#S4) investigates how ablating sparse neuron sets affects the language core of multimodal systems. |
+
+Compare [neuron localization methods and controls](https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/llm-neuron-localization/) or [download the 42 model–dataset measurements](https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/critical_neuron_masking.csv) from Table 1.
 
 See [Section 2](https://arxiv.org/html/2510.10238v2#S2) for the literature review and [Appendix A.11](https://arxiv.org/html/2510.10238v2#A1.SS11) for open questions about mechanisms and pruning.
 
@@ -170,16 +172,16 @@ done
 
 ## Citation
 
-Please cite the ICLR 2026 paper. [Download BibTeX](https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/citation.bib) or see [CITATION.cff](CITATION.cff). The [arXiv preprint](https://doi.org/10.48550/arXiv.2510.10238) first appeared in October 2025.
+Please cite the ICLR 2026 paper. [Download BibTeX](https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/citation.bib) · [RIS](https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/citation.ris) · [CSL JSON](https://zane-zixuan-qin.github.io/The-Achilles-Heel-of-LLMs/citation.json) · [CITATION.cff](CITATION.cff). The [arXiv preprint](https://doi.org/10.48550/arXiv.2510.10238) first appeared in October 2025.
 
 ```bibtex
 @inproceedings{qin2026the,
   title     = {The Achilles' Heel of {LLMs}: How Altering a Handful of Neurons Can Cripple Language Abilities},
   author    = {Qin, Zixuan and Yu, Qingchen and Lyu, Kunlin and Fan, Zhaoxin and Sun, Yifan},
-  booktitle = {The Fourteenth International Conference on Learning Representations},
+  booktitle = {International Conference on Learning Representations},
   year      = {2026},
   pages     = {155536--155564},
-  url       = {https://openreview.net/forum?id=pJoSE7Cvj0},
+  url       = {https://proceedings.iclr.cc/paper_files/paper/2026/hash/fba326de14793ec69b34f5dd8bff205a-Abstract-Conference.html},
   eprint    = {2510.10238},
   archivePrefix = {arXiv}
 }
