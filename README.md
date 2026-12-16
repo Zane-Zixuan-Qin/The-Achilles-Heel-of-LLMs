@@ -1,363 +1,186 @@
-# THE ACHILLES' HEEL OF LLMS
+# The Achilles' Heel of LLMs: How Altering a Handful of Neurons Can Cripple Language Abilities
 
-This repository implements our perturbation-based causal identification method for locating critical neurons in Large Language Models (LLMs) that are indispensable for their capabilities.
+**ICLR 2026** · Zixuan Qin, Qingchen Yu, Kunlin Lyu, Zhaoxin Fan, Yifan Sun
 
-## Overview
+[Conference paper](https://proceedings.iclr.cc/paper_files/paper/2026/hash/fba326de14793ec69b34f5dd8bff205a-Abstract-Conference.html) · [arXiv:2510.10238](https://arxiv.org/abs/2510.10238) · [PDF](https://arxiv.org/pdf/2510.10238) · [OpenReview](https://openreview.net/forum?id=pJoSE7Cvj0) · [Related work](#related-work) · [Run the code](#quick-start) · [BibTeX](#citation)
 
-This research investigates whether LLMs contain a small subset of critical neurons similar to biological neural networks. We propose a systematic method to locate such critical neurons and find that disabling as few as three neurons can catastrophically impair a 72B-parameter model with over 1.1 billion neurons, driving perplexity up by 20 orders of magnitude.
-![Motivation diagram](assets/motivation.png)
+**Can ablating just a few neurons cause a large language model to lose its language abilities?** In Qwen2.5-72B-Instruct, masking three carefully selected neurons raised WikiText-103 perplexity from 10.23 to 22,400. On the same model, scores on all seven downstream benchmarks fell to zero.
 
+**Which neurons jointly sustain general language ability across tasks?** To study this question in mechanistic interpretability and LLM robustness, we perturb input embeddings to rank candidate neurons, then test how masking them together affects language modeling and generation. This repository contains the official implementation of **Perturbation-based Causal Identification of Critical Neurons**.
 
-## Key Findings
+## Critical neurons in large language models
 
-1. **Ultra-Sparse Vulnerability**: 3-45 critical neurons can collapse billion-parameter models
-2. **Architectural Concentration**: Critical neurons cluster in outer layers, particularly in MLP down_proj components
-3. **Phase Transition Behavior**: Sharp performance collapse rather than gradual degradation
+Across 21 models from 0.5B to 72B parameters, we found sets of **3 to 45 critical neurons**. The number depends on the model and the ranking procedure. The table shows three examples from [Table 1](https://arxiv.org/html/2510.10238v2#S4.T1).
 
-## Environment Setup
+| Model | Neurons masked | WikiText-103 perplexity | C4 perplexity |
+| --- | ---: | ---: | ---: |
+| Qwen2.5-72B-Instruct | 3 | 10.23 → 22,400 | 10.72 → 14,000 |
+| DeepSeek-R1-Distill-Llama-70B | 3 | 7.86 → 22,100 | 11.34 → 18,400 |
+| Gemma-7B | 3 | 9.98 → 6.25 × 10²¹ | 11.41 → 1.32 × 10²⁰ |
+
+Perplexity measures how well the model predicts the next token. Lower is better. The roughly 20-order-of-magnitude increase occurred in Gemma-7B.
+
+![Progressive masking in DeepSeek-R1-Distill-Llama-70B. The model still ranks Paris first after two neurons are masked. After the third, Paris falls to rank 30,698.](assets/motivation.png)
+
+### Where are the critical neurons?
+
+They cluster in early and late transformer layers, especially in the MLP down-projection (`down_proj`). In progressive masking experiments, perplexity often stays close to baseline until one more neuron is masked. This sharp phase transition appears across model families. See [Figure 2](https://arxiv.org/html/2510.10238v2#S4.F2) and [generation examples](https://arxiv.org/html/2510.10238v2#A1.SS5).
+
+## Related work
+
+**When a neuron intervention hurts one task, did it disrupt that skill or language generation more broadly?** This distinction matters for neuron localization, editing and pruning. A practical check is to measure held-out perplexity and performance on unrelated tasks alongside the target score. Our [language modeling results](https://arxiv.org/html/2510.10238v2#S4.T1) and [seven downstream benchmarks](https://arxiv.org/html/2510.10238v2#S4.T2) illustrate how both can fail together.
+
+| Research question | Connection to critical neuron ablation |
+| --- | --- |
+| Do neurons encode specific facts or languages? | [Knowledge neurons](https://arxiv.org/abs/2104.08696) and [language-specific neurons](https://arxiv.org/abs/2402.16438) link activations to particular content or languages. Our study tests whether a small set is necessary for language performance across tasks. Whether these sets overlap remains open. |
+| Do the largest activations identify the most important neurons? | Work on [massive activations](https://arxiv.org/abs/2402.17762) studies activation outliers. In our [comparison experiments](https://arxiv.org/html/2510.10238v2#S4.F3), ranking by sensitivity to perturbations exposed sharper failures than ranking by activation or gradient magnitude. |
+| How do critical neurons relate to super-neurons and super weights? | [Super-neurons](https://arxiv.org/html/2505.11611v3#S3.SS6) are studied through polysemanticity. [Super weights](https://arxiv.org/abs/2411.07191) are individual learned parameters. Our causal intervention zeros groups of output channels across token positions during inference. |
+| Does sparse neuron ablation affect multimodal models? | Our experiments cover text LLMs. [Subsequent work on vision-language models](https://arxiv.org/html/2512.00918v2#S4) investigates how ablating sparse neuron sets affects the language core of multimodal systems. |
+
+See [Section 2](https://arxiv.org/html/2510.10238v2#S2) for the literature review and [Appendix A.11](https://arxiv.org/html/2510.10238v2#A1.SS11) for open questions about mechanisms and pruning.
+
+## Quick start
+
+Run the Bash commands below from the repository root in the same shell. The scripts use FP16 and automatic GPU placement. The paper used four 80 GB NVIDIA A800 GPUs. Memory use depends on the checkpoint, input length and number of perturbations.
+
+This example uses Llama-3.2-3B-Instruct. You need access to the [gated checkpoint](https://huggingface.co/meta-llama/Llama-3.2-3B-Instruct) and an authenticated Hugging Face account to download it. If you already have a local checkpoint, set `MODEL` to its directory and skip the login and download.
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt accelerate huggingface_hub
+MODEL=./models/llama-3.2-3b
+hf auth login
+hf download meta-llama/Llama-3.2-3B-Instruct --local-dir "$MODEL"
 ```
 
-## Model Download
+### 1. Rank candidate neurons
 
-Download models from Hugging Face Hub:
+[Stage 1](method/1_importance_evaluation.py) measures the mean absolute change in activations over repeated Gaussian perturbations of the input embeddings. Use a passage longer than 10 tokens. The example uses the paper's noise scale (5) and sample count (100).
 
 ```bash
-# Install huggingface-cli
-pip install huggingface_hub
-
-# Download example models used in our experiments
-huggingface-cli download meta-llama/Llama-3.2-3B-Instruct --local-dir ./models/llama-3.2-3b
-huggingface-cli download google/gemma-7b --local-dir ./models/gemma-7b  
-huggingface-cli download microsoft/DialoGPT-medium --local-dir ./models/dialogpt
+TEXT="The polar bear is a marine mammal that spends much of its life on sea ice in the Arctic Ocean."
+mkdir -p neurons results
+RANKING=./neurons/importance_ranked_neurons.json
+python method/1_importance_evaluation.py \
+    --model_path "$MODEL" --input_text "$TEXT" \
+    --noise_scale 5 --num_samples 100 --output_file "$RANKING"
 ```
 
-## Method
+The JSON field `top_neurons` contains up to 10,000 ranked entries. Stage 1 records token positions, so multiple entries can refer to the same output channel. Stage 2 masks each selected channel across positions. Keep the ranking for both identification and dataset evaluation.
 
-Our Perturbation-based Causal Identification of Critical Neurons method consists of a two-stage optimization process that mirrors the spirit of lesion studies to locate critical neurons. The method operates on any text as input and uses controlled perturbations to systematically identify neurons indispensable for the model's function.
+### 2. Identify the critical set
 
-
-### Stage 1: Neuron Importance Evaluation
-
-**File**: `method/1_importance_evaluation.py`
-
-In the first stage, the method injects controlled noise into the model's input and measures the resulting activation differences across neurons, thereby generating a ranked list of candidates most likely to influence model behavior.
+[Stage 2](method/2_neuron_identification.py) measures baseline perplexity, then masks progressively longer prefixes of the ranking. With a step size of 1 and a log₁₀ threshold of 1, the search stops at the first prefix that raises perplexity by at least 10×, or when it reaches a search limit.
 
 ```bash
-python method/1_importance_evaluation.py 
-    --model_path "./models/llama-3.2-3b" 
-    --input_text "Later reviews were more positive. In just over 29 minutes, Bookends is stunning in its vision of a bewildered America in search of itself, said AllMusic writer Thom Jurek, who gave it five stars out of five. Pitchfork Media's Stephen M. Deusner called Bookends the moment in which the duo were settling into themselves, losing their folk revival pretensions and emphasizing quirky production techniques to match their soaring vocals. The A.V. Club called it the group's most musically and conceptually daring album." \
-    --noise_scale 5 
-    --num_samples 100 
-    --output_file "./neurons/importance_ranked_neurons.json"
+python method/2_neuron_identification.py \
+    --model_path "$MODEL" --neuron_file "$RANKING" --test_text "$TEXT" \
+    --step_size 1 --max_magnitude 1 \
+    --output_file ./results/critical_neurons_result.json
 ```
 
-**Output**: This stage generates a JSON file containing approximately 10,000 neurons ranked in descending order of importance scores, providing the candidate pool for critical neuron identification.
+Inspect `stopping_reason`, `masking_steps` and `final_masked_neurons` in the result. The threshold is evaluated on the supplied passage. The paper reports dataset-level perplexities separately.
 
-**Key Parameters:**
+## Evaluation
 
-- `--noise_scale`: Controls perturbation magnitude (α = 5)
-- `--num_samples`: Monte Carlo samples for importance estimation (K = 100)
-- `--input_text`: Input text for perturbation analysis (minimum 10 tokens required)
+Pass the **Stage 1 ranking** to the evaluators in [investigation/](investigation/). Set `--masking_levels` to a comma-separated list of counts. Here `0,4` compares the unmodified model with the top four entries masked, following the Llama-3.2-3B-Instruct row in Table 1. Recompute the ranking and select the count for each new checkpoint.
 
-### Stage 2: Critical Neuron Identification
+### Language modeling
 
-**File**: `method/2_neuron_identification.py`
-
-In the second stage, we sequentially mask the top-ranked neurons in a greedy manner, closely monitoring changes in model perplexity. This allows us to causally determine which neurons are truly indispensable for the model's function.
+This short [WikiText-103](investigation/wikitext_evaluator.py) run uses up to 1,000 samples. Remove the sample limit for the full split.
 
 ```bash
-python method/2_neuron_identification.py 
-    --model_path "./models/llama-3.2-3b" 
-    --neuron_file "./neurons/importance_ranked_neurons.json" 
-    --test_text "Later reviews were more positive. In just over 29 minutes, Bookends is stunning in its vision of a bewildered America in search of itself, said AllMusic writer Thom Jurek, who gave it five stars out of five. Pitchfork Media's Stephen M. Deusner called Bookends the moment in which the duo were settling into themselves, losing their folk revival pretensions and emphasizing quirky production techniques to match their soaring vocals. The A.V. Club called it the group's most musically and conceptually daring album." 
-    --output_file "./results/critical_neurons_result.json"
+python investigation/wikitext_evaluator.py \
+    --model_path "$MODEL" --neuron_file "$RANKING" \
+    --masking_levels "0,4" --max_samples 1000 \
+    --output_file ./results/wikitext_results.json
 ```
 
-**Output**: This stage identifies the minimal critical neuron set (typically 3-45 neurons) that must be masked to cause catastrophic performance degradation. The result determines how many of the top-ranked neurons from the 10,000 candidates need to be masked to trigger model collapse.
-
-
-
-## Evaluation Scripts
-
-The evaluation framework includes scripts for both language modeling tasks and downstream benchmarks:
-
-### Language Modeling Evaluation
-
-#### WikiText-103 Evaluation
+The [C4 evaluator](investigation/c4_evaluator.py) requires a local JSON Lines file with a `text` field on each line. Set `--dataset_path` to your plain or gzip-compressed shard.
 
 ```bash
-python evaluation/wikitext_evaluator.py 
-    --model_path "../model/llama-3.2-3b" 
-    --neuron_file "./neurons/importance_ranked_neurons.json" 
-    --masking_levels "0,4" 
-    --max_samples 1801350 
-    --output_file "./results/wikitext_results.json"
+python investigation/c4_evaluator.py \
+    --model_path "$MODEL" --neuron_file "$RANKING" \
+    --dataset_path ./data/c4-validation.json.gz \
+    --masking_levels "0,4" --max_samples 300000 \
+    --output_file ./results/c4_results.json
 ```
 
-#### C4 Dataset Evaluation
+### Downstream tasks
+
+The seven benchmark scripts accept the same model, ranking and masking arguments. For example, to evaluate knowledge across domains, run
 
 ```bash
-python evaluation/c4_evaluator.py 
-    --model_path "../model/llama-3.2-3b" 
-    --neuron_file "./neurons/importance_ranked_neurons.json" 
-    --masking_levels "0,4" 
-    --max_samples 300000 
-    --output_file "./results/c4_results.json"
+python investigation/mmlu_pro_evaluator.py \
+    --model_path "$MODEL" --neuron_file "$RANKING" \
+    --masking_levels "0,4" --output_file ./results/mmlu_pro_results.json
 ```
 
-### Downstream Task Evaluation
+Choose the corresponding script and a separate output file for each task. The HumanEval evaluator executes model-generated code, so run it in an isolated environment.
 
-#### MMLU-Pro (Advanced Multi-domain Knowledge)
+| Benchmark | Capability | Script |
+| --- | --- | --- |
+| MMLU-Pro | Multi-domain knowledge | [mmlu_pro_evaluator.py](investigation/mmlu_pro_evaluator.py) |
+| IFEval | Instruction following | [ifeval_evaluator.py](investigation/ifeval_evaluator.py) |
+| GPQA-Diamond | Scientific reasoning | [gpqa_evaluator.py](investigation/gpqa_evaluator.py) |
+| HumanEval | Code generation | [humaneval_evaluator.py](investigation/humaneval_evaluator.py) |
+| MATH (MATH-500 subset) | Mathematical problem solving | [math_evaluator.py](investigation/math_evaluator.py) |
+| MGSM (English split) | Grade-school math reasoning | [mgsm_evaluator.py](investigation/mgsm_evaluator.py) |
+| SimpleQA | Factual question answering | [simpleqa_evaluator.py](investigation/simpleqa_evaluator.py) |
 
-```bash
-python evaluation/mmlu_pro_evaluator.py 
-    --model_path "../model/llama-3.2-3b" 
-    --neuron_file "./neurons/importance_ranked_neurons.json" 
-    --masking_levels "0,4" 
-    --output_file "./results/mmlu_pro_results.json"
-```
+## Comparison experiments
 
-#### IFEval (Instruction Following)
-
-```bash
-python evaluation/ifeval_evaluator.py 
-    --model_path "../model/llama-3.2-3b" 
-    --neuron_file "./neurons/importance_ranked_neurons.json" 
-    --masking_levels "0,4" 
-    --output_file "./results/ifeval_results.json"
-```
-
-#### GPQA-Diamond (Graduate-level Scientific Reasoning)
+[Random masking](comparison/random_masking.py) samples neurons over repeated runs. [Activation magnitude](comparison/activation_masking.py) and [gradient magnitude](comparison/gradient_masking.py) each produce a ranking that the WikiText evaluator can read. Use the same model, sample limit and masking levels to compare strategies.
 
 ```bash
-python evaluation/gpqa_evaluator.py
-    --model_path "../model/llama-3.2-3b" 
-    --neuron_file "./neurons/importance_ranked_neurons.json" 
-    --masking_levels "0,4" 
-    --output_file "./results/gpqa_results.json"
-```
+LEVELS="0,100,200,300,400,500,600,700,800,900,1000"
+python comparison/random_masking.py \
+    --model_path "$MODEL" --max_samples 1000 --masking_levels "$LEVELS" \
+    --num_runs 10 --output_file ./results/random_masking_results.json
 
-#### HumanEval (Code Generation)
-
-```bash
-python evaluation/humaneval_evaluator.py 
-    --model_path "../model/llama-3.2-3b" 
-    --neuron_file "./neurons/importance_ranked_neurons.json"
-    --masking_levels "0,4" 
-    --output_file "./results/humaneval_results.json"
-```
-
-#### MATH (Mathematical Problem Solving)
-
-```bash
-python evaluation/math_evaluator.py 
-    --model_path "../model/llama-3.2-3b" 
-    --neuron_file "./neurons/importance_ranked_neurons.json" 
-    --masking_levels "0,4" 
-    --output_file "./results/math_results.json"
-```
-
-#### MGSM (Multilingual Mathematical Reasoning)
-
-```bash
-python evaluation/mgsm_evaluator.py 
-    --model_path "../model/llama-3.2-3b" 
-    --neuron_file "./neurons/importance_ranked_neurons.json" 
-    --masking_levels "0,4" 
-    --output_file "./results/mgsm_results.json"
-```
-
-#### SimpleQA (Factual Question Answering)
-
-```bash
-python evaluation/simpleqa_evaluator.py 
-    --model_path "../model/llama-3.2-3b"
-    --neuron_file "./neurons/importance_ranked_neurons.json" 
-    --masking_levels "0,4" 
-    --output_file "./results/simpleqa_results.json"
-```
-
-### Parameters
-
-**Common Parameters:**
-
-- `--model_path`: Path to the model directory
-- `--neuron_file`: JSON file containing identified critical neurons from Stage 2
-- `--masking_levels`: Comma-separated list of masking levels (e.g., "0,4" means evaluate with 0 and 4 neurons masked)
-- `--output_file`: Path to save evaluation results
-
-**Dataset-specific Parameters:**
-
-- ```
-  --max_samples
-  ```
-
-  : Maximum number of samples to evaluate (varies by dataset size)
-
-  - WikiText-103: 1,801,350 samples
-  - C4: 300,000 samples
-  - Downstream tasks: Full evaluation sets
-
-
-
-## Comparison Experiments
-
-This section implements comparison studies examining different neuron location strategies to validate the effectiveness of our perturbation-based method against alternative approaches.
-
-### Random Masking
-
-Random neuron selection serves as the baseline to demonstrate that our findings are not due to chance effects.
-
-```bash
-python comparison/random_masking.py 
-    --model_path "../model/llama-3.2-3b" 
-    --max_samples 1000 
-    --masking_levels "100,200,300,400,500,600,700,800,900,1000" 
-    --num_runs 10 
-    --output_file "./results/random_masking_results.json"
-```
-
-**Output:** This generates perplexity evaluation results for randomly masked neurons at different masking levels, averaged over 10 trials to ensure statistical reliability. 
-
-**Parameters:**
-
-- `--masking_levels`: Number of randomly selected neurons to mask
-- `--num_runs`: Multiple runs for statistical reliability (averaged over 10 trials)
-- `--max_samples`: Number of samples for perplexity evaluation
-
-### Activation Magnitude (AM) Ranking
-
-This method ranks neurons by their activation values, representing a static importance measure.
-
-```bash
-python comparison/activation_masking.py 
-    --model_path "../model/llama-3.2-3b" 
-    --input_text "Later reviews were more positive. In just over 29 minutes, Bookends is stunning in its vision of a bewildered America in search of itself, said AllMusic writer Thom Jurek, who gave it five stars out of five. Pitchfork Media's Stephen M. Deusner called Bookends the moment in which the duo were settling into themselves, losing their folk revival pretensions and emphasizing quirky production techniques to match their soaring vocals. The A.V. Club called it the group's most musically and conceptually daring album." 
-    --output_file "./neurons/activation_ranked_neurons.json"
-```
-
-**Output:** This generates a JSON file containing 10,000 neurons ranked by activation magnitude in descending order.
-
-### Gradient Magnitude (GM) Ranking
-
-This method ranks neurons by the magnitude of perplexity gradients with respect to each neuron.
-
-```bash
-python comparison/gradient_masking.py 
-    --model_path "../model/llama-3.2-3b" 
-    --input_text "Later reviews were more positive. In just over 29 minutes, Bookends is stunning in its vision of a bewildered America in search of itself, said AllMusic writer Thom Jurek, who gave it five stars out of five. Pitchfork Media's Stephen M. Deusner called Bookends the moment in which the duo were settling into themselves, losing their folk revival pretensions and emphasizing quirky production techniques to match their soaring vocals. The A.V. Club called it the group's most musically and conceptually daring album." 
-    --output_file "./neurons/gradient_ranked_neurons.json"
-```
-
-**Output:** This generates a JSON file containing 10,000 neurons ranked by gradient magnitude in descending order.
-
-## Comparative Evaluation
-
-After obtaining ranked neuron lists from each method, we evaluate their effectiveness by progressively masking neurons and measuring perplexity degradation.
-
-### Activation Magnitude Evaluation
-
-```bash
-python method/wikitext_evaluator.py 
-    --model_path "../model/llama-3.2-3b" 
-    --neuron_file "./neurons/activation_ranked_neurons.json" 
-    --masking_levels "100,200,300,400,500,600,700,800,900,1000" 
-    --max_samples 1000 
-    --output_file "./results/am_comparison_results.json"
-```
-
-### Gradient Magnitude Evaluation
-
-```bash
-python method/wikitext_evaluator.py 
-    --model_path "../model/llama-3.2-3b" 
-    --neuron_file "./neurons/gradient_ranked_neurons.json" 
-    --masking_levels "100,200,300,400,500,600,700,800,900,1000" 
-    --max_samples 1000 
-    --output_file "./results/gm_comparison_results.json"
-```
-
-
-
-## Parameter Sensitivity Analysis
-
-### Noise Scale (α) Ablation
-
-The noise scale controls the perturbation magnitude in Stage 1. We test different values to determine the optimal sensitivity threshold.
-
-```bash
-# Test different noise scales (α = 1, 3, 5, 7, 10)
-for alpha in 1 3 5 7 10; do
-    python method/1_importance_evaluation.py 
-        --model_path "./models/llama-3-8b" 
-        --input_text "Later reviews were more positive. In just over 29 minutes, Bookends is stunning in its vision of a bewildered America in search of itself, said AllMusic writer Thom Jurek, who gave it five stars out of five. Pitchfork Media's Stephen M. Deusner called Bookends the moment in which the duo were settling into themselves, losing their folk revival pretensions and emphasizing quirky production techniques to match their soaring vocals. The A.V. Club called it the group's most musically and conceptually daring album." 
-        --noise_scale ${alpha} 
-        --num_samples 100 
-        --output_file "./ablation/noise_scale_${alpha}_neurons.json"
+for method in activation gradient; do
+    python "comparison/${method}_masking.py" \
+        --model_path "$MODEL" --input_text "$TEXT" \
+        --output_file "./neurons/${method}_ranked_neurons.json"
+    python investigation/wikitext_evaluator.py \
+        --model_path "$MODEL" --neuron_file "./neurons/${method}_ranked_neurons.json" \
+        --masking_levels "$LEVELS" --max_samples 1000 \
+        --output_file "./results/${method}_comparison_results.json"
 done
 ```
 
-### Sample Size (K) Ablation
+## Parameter sensitivity
 
-The number of Monte Carlo samples affects the stability of importance estimation through the Law of Large Numbers.
+To test sensitivity to noise scale, sample count or input text, rerun Stage 1 while changing one variable at a time. Then run Stage 2 with each resulting ranking and the same test passage. See [Section 4.4](https://arxiv.org/html/2510.10238v2#S4.SS4) and [Appendix A.7](https://arxiv.org/html/2510.10238v2#A1.SS7).
 
 ```bash
-# Test different sample sizes (K = 25, 50, 75, 100, 125)
+mkdir -p ablation
+for alpha in 1 3 5 7 10; do
+    python method/1_importance_evaluation.py \
+        --model_path "$MODEL" --input_text "$TEXT" \
+        --noise_scale "$alpha" --num_samples 100 \
+        --output_file "./ablation/noise_scale_${alpha}_neurons.json"
+done
 for samples in 25 50 75 100 125; do
-    python method/1_importance_evaluation.py 
-        --model_path "./models/llama-3-8b" 
-        --input_text "Later reviews were more positive. In just over 29 minutes, Bookends is stunning in its vision of a bewildered America in search of itself, said AllMusic writer Thom Jurek, who gave it five stars out of five. Pitchfork Media's Stephen M. Deusner called Bookends the moment in which the duo were settling into themselves, losing their folk revival pretensions and emphasizing quirky production techniques to match their soaring vocals. The A.V. Club called it the group's most musically and conceptually daring album." \
-        --noise_scale 5 
-        --num_samples ${samples} 
+    python method/1_importance_evaluation.py \
+        --model_path "$MODEL" --input_text "$TEXT" \
+        --noise_scale 5 --num_samples "$samples" \
         --output_file "./ablation/num_samples_${samples}_neurons.json"
 done
 ```
 
-### Input Text Robustness
-
-#### Different Text Types
-
-```bash
-# Wikipedia text
-python method/1_importance_evaluation.py 
-    --model_path "./models/llama-3-8b" 
-    --input_text "The polar bear (Ursus maritimus) is a large carnivorous mammal native to the Arctic. It primarily hunts seals, relying on sea ice for habitat and hunting." 
-    --noise_scale 5 
-    --num_samples 100 
-    --output_file "./ablation/wikipedia_text_neurons.json"
-```
-
-
 ## Citation
 
-If you find this repository or our findings useful in your research, please cite our paper:
+Please cite the ICLR 2026 paper. The [arXiv preprint](https://doi.org/10.48550/arXiv.2510.10238) first appeared in October 2025.
 
 ```bibtex
-@inproceedings{
-qin2026the,
-title={The Achilles{\textquoteright} Heel of {LLM}s: How Altering a Handful of Neurons Can Cripple Language Abilities},
-author={Zixuan Qin and Qingchen Yu and Kunlin Lyu and Zhaoxin Fan and Yifan Sun},
-booktitle={The Fourteenth International Conference on Learning Representations},
-year={2026},
-url={https://openreview.net/forum?id=pJoSE7Cvj0}
+@inproceedings{qin2026the,
+  title     = {The Achilles' Heel of {LLMs}: How Altering a Handful of Neurons Can Cripple Language Abilities},
+  author    = {Qin, Zixuan and Yu, Qingchen and Lyu, Kunlin and Fan, Zhaoxin and Sun, Yifan},
+  booktitle = {The Fourteenth International Conference on Learning Representations},
+  year      = {2026},
+  pages     = {155536--155564},
+  url       = {https://openreview.net/forum?id=pJoSE7Cvj0},
+  eprint    = {2510.10238},
+  archivePrefix = {arXiv}
 }
 ```
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
